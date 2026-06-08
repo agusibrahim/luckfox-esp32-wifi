@@ -1,0 +1,9 @@
+--- a/arch/arm/configs/luckfox_pico_mini_defconfig
++++ b/arch/arm/configs/luckfox_pico_mini_defconfig
+@@ -1,4 +1,6 @@
+ # Luckfox Pico Mini defconfig
++# Bluetooth built-in (required by ESP-Hosted-NG SPI driver)
++CONFIG_BT=y
++CONFIG_BT_BREDR=y
++CONFIG_BT_LE=y
+ # WiFi/BT modules are loaded externally via esp32_spi.ko

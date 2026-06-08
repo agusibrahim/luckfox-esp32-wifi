@@ -1,0 +1,110 @@
+name: Build ESP32 WiFi Driver and Firmware
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-esp32-firmware:
+    name: Build ESP32 Slave Firmware
+    runs-on: ubuntu-22.04
+    container: espressif/idf:release-v5.1
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v3
+
+      - name: Clone esp-hosted Repository
+        run: |
+          git clone -b release/v1.0.6 --depth 1 https://github.com/espressif/esp-hosted.git esp-hosted
+
+      - name: Configure ESP32 Slave Pins
+        run: |
+          cd esp-hosted/esp_hosted_ng/esp/esp_driver/network_adapter
+          # Append pin mappings matching our wiring setup to default config
+          echo "" >> sdkconfig.defaults.esp32
+          echo "# SPI Hosted-NG Pin Configuration" >> sdkconfig.defaults.esp32
+          echo "CONFIG_ESP_SPI_HOST_INTERFACE=y" >> sdkconfig.defaults.esp32
+          echo "CONFIG_ESP_SPI_CONTROLLER=3" >> sdkconfig.defaults.esp32
+          echo "CONFIG_ESP_SPI_GPIO_HANDSHAKE=4" >> sdkconfig.defaults.esp32
+          echo "CONFIG_ESP_SPI_GPIO_DATA_READY=2" >> sdkconfig.defaults.esp32
+
+      - name: Compile ESP32 Firmware
+        run: |
+          cd esp-hosted/esp_hosted_ng/esp/esp_driver/network_adapter
+          # Run compilation
+          idf.py set-target esp32
+          idf.py build
+
+      - name: Upload ESP32 Binaries Artifacts
+        uses: actions/upload-artifact@v3
+        with:
+          name: esp32-slave-firmware
+          path: |
+            esp-hosted/esp_hosted_ng/esp/esp_driver/network_adapter/build/bootloader/bootloader.bin
+            esp-hosted/esp_hosted_ng/esp/esp_driver/network_adapter/build/partition_table/partition-table.bin
+            esp-hosted/esp_hosted_ng/esp/esp_driver/network_adapter/build/network_adapter.bin
+            esp-hosted/esp_hosted_ng/esp/esp_driver/network_adapter/build/ota_data_initial.bin
+
+  build-luckfox-kernel:
+    name: Build Luckfox Boot Image & Kernel Modules
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v3
+
+      - name: Install System Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git build-essential libncurses5-dev lzop libssl-dev bc bison flex rsync cpio device-tree-compiler python3 python-is-python3
+
+      - name: Clone Luckfox Pico SDK
+        run: |
+          git clone --depth 1 https://github.com/LuckfoxTECH/luckfox-pico.git luckfox-pico
+
+      - name: Apply Kernel & DTS patches
+        run: |
+          cd luckfox-pico/sysdrv/source/kernel
+          # Apply defconfig patch (CONFIG_BT=y)
+          patch -p1 < ../../../../patches/0003-kernel-config-enable-bluetooth.patch
+          # Apply DTS patch (free SPI0 CS0)
+          patch -p1 < ../../../../patches/0002-dts-free-spi0-chipselect-for-esp32.patch
+
+      - name: Configure Luckfox SDK BoardConfig
+        run: |
+          cd luckfox-pico
+          ./build.sh project/cfg/BoardConfig_IPC/BoardConfig-SPI_NAND-Buildroot-RV1103_Luckfox_Pico_Mini-IPC.mk
+
+      - name: Build Luckfox Kernel
+        run: |
+          cd luckfox-pico
+          ./build.sh kernel
+
+      - name: Clone esp-hosted Repository
+        run: |
+          git clone -b release/v1.0.6 --depth 1 https://github.com/espressif/esp-hosted.git esp-hosted
+
+      - name: Apply Host Driver Patches
+        run: |
+          cd esp-hosted
+          patch -p1 < ../patches/0001-skip-cmd_get_tx_power-to-avoid-SPI-timeout.patch
+          # Inject VFS namespace declaration into driver entry point before MODULE_LICENSE
+          sed -i '/MODULE_LICENSE("GPL");/i \MODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);\n' esp_hosted_ng/host/main.c
+
+      - name: Compile Patched Host Driver
+        run: |
+          export PATH=$GITHUB_WORKSPACE/luckfox-pico/tools/linux/toolchain/arm-rockchip830-linux-uclibcgnueabihf/bin:$PATH
+          cd esp-hosted/esp_hosted_ng/host
+          make -C $GITHUB_WORKSPACE/luckfox-pico/sysdrv/source/objs_kernel M=$PWD ARCH=arm CROSS_COMPILE=arm-rockchip830-linux-uclibcgnueabihf-
+          # Strip debug symbols to reduce binary footprint
+          arm-rockchip830-linux-uclibcgnueabihf-strip --strip-debug esp32_spi.ko
+
+      - name: Upload Kernel & Patched Driver Artifacts
+        uses: actions/upload-artifact@v3
+        with:
+          name: luckfox-kernel-driver
+          path: |
+            luckfox-pico/output/image/boot.img
+            esp-hosted/esp_hosted_ng/host/esp32_spi.ko

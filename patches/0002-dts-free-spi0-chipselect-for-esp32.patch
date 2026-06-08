@@ -1,0 +1,18 @@
+diff --git a/sysdrv/source/kernel/arch/arm/boot/dts/rv1103g-luckfox-pico-mini.dts b/sysdrv/source/kernel/arch/arm/boot/dts/rv1103g-luckfox-pico-mini.dts
+index 85ce5b81d..3c6a7767f 100755
+--- a/sysdrv/source/kernel/arch/arm/boot/dts/rv1103g-luckfox-pico-mini.dts
++++ b/sysdrv/source/kernel/arch/arm/boot/dts/rv1103g-luckfox-pico-mini.dts
+@@ -60,10 +60,9 @@ &usbdrd_dwc3 {
+ /**********SPI**********/
+ /* SPI0_M0 */
+ &spi0 {
+-	status = "disabled";
+-	spidev@0 {
+-		spi-max-frequency = <50000000>;
+-	};
++	status = "okay";
++	/delete-node/ spidev@0;
++	/delete-node/ fbtft@0;
+ };
+ 
+ /**********I2C**********/

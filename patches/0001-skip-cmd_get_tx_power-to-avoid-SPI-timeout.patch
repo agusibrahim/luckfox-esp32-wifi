@@ -1,0 +1,16 @@
+diff --git a/esp_hosted_ng/host/esp_cfg80211.c b/esp_hosted_ng/host/esp_cfg80211.c
+index c68f798..65ffe7c 100644
+--- a/esp_hosted_ng/host/esp_cfg80211.c
++++ b/esp_hosted_ng/host/esp_cfg80211.c
+@@ -841,9 +841,8 @@ static int esp_cfg80211_get_tx_power(struct wiphy *wiphy,
+ 		esp_err("Empty priv\n");
+ 		return -EINVAL;
+ 	}
+-	/* Update Tx power from firmware */
+-	cmd_get_tx_power(priv);
+-
++	/* Skip cmd_get_tx_power to avoid SPI timeout - use default 20dBm */
++	priv->tx_pwr = 80; /* 20 dBm in units of 0.25 dBm */
+ 	*dbm = esp_pwr_to_dbm(priv->tx_pwr);
+ 
+ 	return 0;
