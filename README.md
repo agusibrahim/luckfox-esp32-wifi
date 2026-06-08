@@ -1,6 +1,8 @@
 # ESP32 WiFi Patch for Luckfox Pico Mini B
 ## ESP-Hosted-NG via SPI — Deployment & Compilation Guide
 
+[English Version](README_EN.md)
+
 Dokumen ini menjelaskan cara menambahkan fungsionalitas Wi-Fi dan Bluetooth pada board **Luckfox Pico Mini B** menggunakan co-processor **ESP32** (via SPI). 
 
 Tersedia **2 cara** untuk mengimplementasikannya:
